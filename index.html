@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>I love you Joy ❤️</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+const canvas = document.getElementById("c");
+const ctx = canvas.getContext("2d");
+const TEXT = "I love you Joy";
+const DELAY = 45;                     // ms pro Text: größer = langsamer
+
+// 3 Herz-Ringe, jeder in einem eigenen Rosaton
+const RINGS = [
+  { scale: 11,   color: "#ffb6c1" },
+  { scale: 13.5, color: "#ff8fb1" },
+  { scale: 16,   color: "#ff6b9a" },
+];
+const points = [];
+for (const { scale, color } of RINGS) {
+  for (let i = 0; i < 120; i++) {
+    const a = i * (Math.PI * 2) / 120;
+    const x = 16 * Math.pow(Math.sin(a), 3) * scale;
+    const y = (13 * Math.cos(a) - 5 * Math.cos(2 * a)
+              - 2 * Math.cos(3 * a) - Math.cos(4 * a)) * scale;
+    points.push([x, y, color]);
+  }
+}
+
+// Funkelnde Sterne im Hintergrund
+const stars = Array.from({ length: 140 }, () => ({
+  x: Math.random(), y: Math.random(),
+  r: Math.random() * 1.3 + 0.3,
+  speed: Math.random() * 2 + 0.5,
+  phase: Math.random() * 6.28,
+}));
+
+// Aufsteigende Herzen (nach dem Zeichnen automatisch, und per Klick/Tipp)
+const hearts = [];
+function spawnHeart(x, y, burst) {
+  hearts.push({
+    x, y,
+    vx: burst ? (Math.random() - 0.5) * 140 : 0,
+    vy: -(burst ? 80 + Math.random() * 140 : 40 + Math.random() * 60),
+    size: 10 + Math.random() * 16,
+    life: 0,
+    sway: Math.random() * 6.28,
+    color: ["#ffb6c1", "#ff8fb1", "#ff6b9a", "#ffffff"][Math.floor(Math.random() * 4)],
+  });
+}
+addEventListener("pointerdown", e => {
+  for (let i = 0; i < 12; i++) spawnHeart(e.clientX, e.clientY, true);
+});
+
+function resize() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = innerWidth * dpr;
+  canvas.height = innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener("resize", resize);
+resize();
+
+// Herzschlag: zwei schnelle Pulse pro Takt
+const bump = (p, c, w) => Math.exp(-(((p - c) / w) ** 2));
+function heartbeat(t) {
+  const p = (t % 1.3) / 1.3;
+  return bump(p, 0.1, 0.05) + 0.6 * bump(p, 0.3, 0.06);
+}
+
+let drawn = 0, lastDraw = 0, doneAt = null, lastTime = 0, lastSpawn = 0;
+
+function frame(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000 || 0);
+  lastTime = now;
+  const W = innerWidth, H = innerHeight;
+
+  // Hintergrund
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, W, H);
+
+  // Sterne
+  ctx.fillStyle = "#fff";
+  for (const s of stars) {
+    ctx.globalAlpha = 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(now / 1000 * s.speed + s.phase));
+    ctx.beginPath();
+    ctx.arc(s.x * W, s.y * H, s.r, 0, 6.283);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Text nach und nach zeichnen
+  if (now - lastDraw >= DELAY && drawn < points.length) {
+    drawn++;
+    lastDraw = now;
+    if (drawn === points.length) doneAt = now;
+  }
+
+  const k = Math.min(W / 600, H / 560, 1.6);
+  const cx = W / 2, cy = H / 2 + 10 * k;
+  const beat = doneAt ? heartbeat((now - doneAt) / 1000) : 0;
+  const pulse = 1 + 0.045 * beat;
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = `bold ${Math.max(7, 8 * k * 1.3)}px Arial, sans-serif`;
+  ctx.shadowColor = "#ff4d88";
+  ctx.shadowBlur = doneAt ? 6 + 14 * beat : 4;
+  for (let i = 0; i < drawn; i++) {
+    const [x, y, color] = points[i];
+    ctx.fillStyle = color;
+    ctx.fillText(TEXT, cx + x * k * pulse, cy - y * k * pulse);
+  }
+
+  // "from Leon" blendet nach dem Zeichnen sanft ein
+  if (doneAt) {
+    const fade = Math.min(1, (now - doneAt) / 1500);
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = "#fff";
+    ctx.shadowColor = "#ff4d88";
+    ctx.shadowBlur = 10 + 20 * beat;
+    ctx.font = `bold ${Math.max(14, 28 * k) * (1 + 0.06 * beat)}px Arial, sans-serif`;
+    ctx.fillText("from Leon", cx, cy - 2 * k);
+    ctx.globalAlpha = 1;
+
+    // regelmäßig neue Herzen vom unteren Rand
+    if (now - lastSpawn > 260) {
+      spawnHeart(Math.random() * W, H + 20, false);
+      lastSpawn = now;
+    }
+  }
+
+  // Aufsteigende Herzen
+  ctx.shadowBlur = 8;
+  for (let i = hearts.length - 1; i >= 0; i--) {
+    const h = hearts[i];
+    h.life += dt;
+    h.x += (h.vx + Math.sin(h.life * 2 + h.sway) * 18) * dt;
+    h.y += h.vy * dt;
+    h.vx *= 0.99;
+    const alpha = Math.max(0, 1 - h.life / 6) * Math.min(1, h.life * 3);
+    if (alpha <= 0 || h.y < -40) { hearts.splice(i, 1); continue; }
+    ctx.globalAlpha = alpha * 0.9;
+    ctx.fillStyle = h.color;
+    ctx.shadowColor = h.color;
+    ctx.font = `${h.size}px Arial, sans-serif`;
+    ctx.fillText("♥", h.x, h.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
